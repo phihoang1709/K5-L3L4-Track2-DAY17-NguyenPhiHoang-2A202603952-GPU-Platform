@@ -53,5 +53,6 @@ python run.py s1 report
 python s1_variants/export_best.py
 
 echo "== zip evidence (download this file) =="
-zip -r /content/results_s1.zip results/env.json results/s1 results/s1.json -x "*.pt" -x "*trace_*" >/dev/null
-echo "DONE -> /content/results_s1.zip"
+ZIP="$(dirname "$PWD")/results_s1.zip"   # repo parent: /content on Colab, /kaggle/working on Kaggle
+zip -r "$ZIP" results/env.json results/s1 results/s1.json -x "*.pt" -x "*trace_*" >/dev/null
+echo "DONE -> $ZIP"
