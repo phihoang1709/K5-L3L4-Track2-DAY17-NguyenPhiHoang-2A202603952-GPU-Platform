@@ -1,0 +1,18 @@
+# KEDA · scale GPU tier theo queue depth (bài học ②: CPU không thấy hàng đợi)
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: logix-gpu-inference-scaler
+spec:
+  scaleTargetRef:
+    name: logix-gpu-inference
+  minReplicaCount: 2      # N+1 floor
+  maxReplicaCount: 4      # headroom cho λ·T_cold khi burst vượt 500 rps
+  cooldownPeriod: 300     # scale-down chậm: đừng trả cold start (pod-level ~60 s) lần nữa
+  pollingInterval: 5      # DECIDE_EVERY = 5 s, giống policy_queue ở ②
+  triggers:
+    - type: redis
+      metadata:
+        address: "logix-queue:6379"
+        listName: "parcels-pending"
+        listLength: "250" # backlog mục tiêu mỗi replica: ~0.05 s x capacity một replica

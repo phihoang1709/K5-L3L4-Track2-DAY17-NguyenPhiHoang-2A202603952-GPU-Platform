@@ -1,0 +1,39 @@
+# logix-gpu-inference · serving tier (1 x T4 per replica, batch-256 micro-batching)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: logix-gpu-inference
+  labels: {app: logix, tier: gpu-inference}
+spec:
+  replicas: 2                      # N+1: sizing tính 1 (500 rps / (5022*0.7)), giữ 2 cho rolling update
+  selector:
+    matchLabels: {app: logix, tier: gpu-inference}
+  template:
+    metadata:
+      labels: {app: logix, tier: gpu-inference}
+    spec:
+      containers:
+        - name: serve
+          image: logix/resnet18-serve:1.0.0
+          args: ["--queue", "$(QUEUE_URL)", "--batch-max", "256", "--port", "8080"]
+          env:
+            - name: QUEUE_URL
+              value: "redis://logix-queue:6379/0"
+          ports: [{containerPort: 8080}]
+          readinessProbe:           # chỉ Ready sau khi model load xong + warm batch đầu tiên
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 20
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 30
+          resources:
+            requests: {cpu: "2", memory: 4Gi, nvidia.com/gpu: 1}
+            limits:   {cpu: "4", memory: 8Gi, nvidia.com/gpu: 1}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: logix-gpu-inference}
+spec:
+  selector: {app: logix, tier: gpu-inference}
+  ports: [{port: 8080, targetPort: 8080}]

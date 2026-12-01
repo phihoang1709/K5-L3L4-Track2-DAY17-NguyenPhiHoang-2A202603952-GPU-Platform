@@ -1,36 +1,58 @@
 # Section 3 · machine-readable half of your design. The checker recomputes every number here.
 # Your DESIGN file (Markdown, PDF, slides, a drawn diagram — your choice) explains WHY.
-# ❗Các ô đánh dấu (bạn điền) phải tự nhất quán: replicas_peak = ceil(peak_rps*load_share/(per_replica_rps*target_util)),
-#    in_flight = peak_rps * load_share * latency_s. evidence đã điền sẵn từ results của chính bạn — đừng sửa.
+# Nguồn từng con số: (a) giả định tôi chọn: λ=500 rps (1 trạm 5 img/s × 100), SLO 200 ms,
+# giá T4 $0.35/h; (b) số đo của tôi: results/s1.json (X_gpu 5022 img/s, p95 12.54 ms/batch 256,
+# T_cold 0.37 s), results/s2.json (queue policy p95 wait 2.0 s, cpu policy 146 s, Amdahl s=0.131).
 app:
-  name: ""            # bạn điền, ví dụ "LogiX-VN parcel image classification at 100x load"
-  one_line: ""        # ai dùng, để làm gì
+  name: "LogiX-VN parcel image classification at 100x load"
+  one_line: "Trạm phân loại kiện hàng chụp ảnh mỗi kiện; hệ thống phân loại ResNet-18 (đúng model phần ①) phục vụ 100 trạm thay vì 1."
 load:
-  peak_rps: 0         # λ lúc cao điểm (giả định của bạn — phải giải thích nguồn trong DESIGN.md)
-  peak_to_avg: 0     # mức gồ ghề
-  slo_p95_ms: 0      # chọn theo p95 tag export của bạn (12.54 ms/batch là 1 ảnh/batch? hay nhiều?)
-  assumption_why: ""
-tiers:                # gợi ý tối thiểu 2 tầng: (1) preprocess CPU, (2) inference GPU
-  - name: ""
-    kind: ""          # Deployment | InferenceService | Job | JobSet | serverless | managed
-    bound: ""         # gpu | cpu | io
-    load_share: 1.0
-    per_replica_rps: 0  # tầng GPU: dẫn từ X_gpu=5022 img/s của bạn (có trừ batch/ρ? tự quyết + giải thích)
+  peak_rps: 500         # λ lúc 100x: 1 trạm ~5 img/s x 100 trạm (giả định của tôi, giải thích trong DESIGN.md)
+  peak_to_avg: 3        # giờ cao điểm gấp ~3 lần trung bình (ca sáng + chiều)
+  slo_p95_ms: 200        # cam kết p95 với khách
+  assumption_why: "1 trạm quét ~5 kiện/s khi băng chuyền chạy, x 100 trạm đồng thời ở giờ cao điểm; SLO 200 ms đủ cho luồng phân loại tự động (p95 đo được của model là 12.54 ms/batch 256 ảnh, còn dư dả cho queue + preprocess)."
+tiers:
+  - name: preprocess
+    kind: Deployment
+    bound: cpu           # decode/resize/normalize từng ảnh — CPU-bound, không phải IO-bound
+    load_share: 1.0      # mọi request đều đi qua tầng này
+    per_replica_rps: 2000  # 1 pod 4 vCPU: loader 2 worker ở ① đã sustaining >2000 img/s (bench tag workers)
     target_util: 0.7
-    replicas_peak: 0
-    replicas_min: 0
-    latency_s: 0        # W: thời gian 1 request ở tầng này
-    in_flight: 0        # L = λ·share·W
-    cold_start_s: 0
-    scale_signal: ""    # cpu | queue_depth | concurrency | schedule | none
+    replicas_peak: 1     # ceil(500 / (2000*0.7)) = ceil(0.36) = 1
+    replicas_min: 2      # N+1 cho rolling update
+    latency_s: 0.01      # W preprocess ~10 ms/ảnh
+    in_flight: 5         # L = 500 * 1.0 * 0.01
+    cold_start_s: 30     # pod pull + init (image CPU nhẹ)
+    scale_signal: cpu    # tầng này THẬT SỰ CPU-bound nên tín hiệu CPU hợp lệ (khác bài học ②: IO-bound thì không)
     gpu: {type: none, per_replica: 0, sharing: none}
-evidence:             # ← đã điền từ results của bạn, checker đối chiếu — GIỮ NGUYÊN
+  - name: gpu-inference
+    kind: Deployment
+    bound: gpu
+    load_share: 1.0
+    per_replica_rps: 5021.91  # X_gpu đo được ở ① (1 x T4, batch 256) — capacity thô, chưa trừ ρ
+    target_util: 0.7
+    replicas_peak: 1     # ceil(500 / (5021.91*0.7)) = ceil(0.14) = 1
+    replicas_min: 2      # N+1: rolling update + hỏng 1 zone không chết dịch vụ
+    latency_s: 0.0125    # W: p95 một batch 256 ảnh đo được = 12.54 ms
+    in_flight: 6.25      # L = 500 * 1.0 * 0.0125
+    cold_start_s: 60     # pod-level: pull image + CUDA init + load model (T_cold tiến trình đo 0.37 s, pod thật ~60 s — giải thích trong DESIGN.md)
+    scale_signal: queue_depth  # bài học ②: CPU không thấy hàng đợi (p95 wait 146 s vs 2.0 s)
+    gpu: {type: T4, per_replica: 1, sharing: dedicated}  # workload 1 model duy nhất, chưa cần MPS/MIG
+evidence:             # copy từ results của chính tôi — checker đối chiếu
   from_s1: {X_gpu_img_s: 5021.91, T_cold_s: 0.3659}
   from_s2: {queue_policy_p95_wait_s: 2.0, cpu_policy_p95_wait_s: 146.0}
 cost:
-  gpu_hour_usd: 0        # bạn chọn giá GPU (ví dụ T4 on-demand ~$0.35-0.5/h — ghi nguồn)
-  gpu_hours_per_day_min: 0
-  gpu_hours_per_day_peak: 0
-  usd_per_1k_requests: 0
-failure_modes:        # ≥ 3, riêng của app này, mỗi cái có detect (metric) + respond
-  - {what: "", detect: "", respond: ""}
+  gpu_hour_usd: 0.35          # T4 on-demand ~GCP (giá minh họa, ghi nguồn)
+  gpu_hours_per_day_min: 24   # KEDA floor 1 replica qua đêm
+  gpu_hours_per_day_peak: 48  # N+1 = 2 replica giữ suốt giờ cao điểm
+  usd_per_1k_requests: 0.39   # 2 x $0.35/h / (500 rps x 3.6) = $0.39 per 1k
+failure_modes:
+  - {what: "GPU pod lỗi CUDA/XID hoặc OOM khi nhận batch ảnh lỗi",
+     detect: "DCGM exporter: DCGM_FI_DEV_XID_ERRORS tăng + restart count pod tăng",
+     respond: "K8s thay pod; KEDA giữ nguyên capacity từ queue depth; alert p95 đột biến"}
+  - {what: "Preprocess nghẽn khi client gửi ảnh 4K nguyên thay vì crop 64x64 (contract đổi)",
+     detect: "queue depth preprocess tăng + p95 preprocess > 50 ms (3x W chuẩn)",
+     respond: "KEDA scale preprocess theo queue; alert kèm mẫu ảnh để xác minh contract với client"}
+  - {what: "Model drift khi có loại kiện mới chưa từng train (dự đoán sai loạt một lớp)",
+     detect: "shadow-eval 1% traffic + phân phối confidence lệch khỏi nền (PSI tăng)",
+     respond: "rollback model version (blue-green deployment), gom mẫu lỗi vào tập retrain"}

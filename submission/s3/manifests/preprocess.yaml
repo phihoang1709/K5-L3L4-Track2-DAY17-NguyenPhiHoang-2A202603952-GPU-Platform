@@ -1,0 +1,45 @@
+# logix-preprocess · CPU tier (decode/resize/normalize) — CPU-bound nên HPA theo CPU là hợp lệ
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: logix-preprocess
+  labels: {app: logix, tier: preprocess}
+spec:
+  replicas: 2                      # sizing: ceil(500/(2000*0.7)) = 1, giữ 2 cho rolling update
+  selector:
+    matchLabels: {app: logix, tier: preprocess}
+  template:
+    metadata:
+      labels: {app: logix, tier: preprocess}
+    spec:
+      containers:
+        - name: preprocess
+          image: logix/preprocess:1.0.0
+          args: ["--queue", "$(QUEUE_URL)", "--out-queue", "parcels-pending"]
+          env:
+            - name: QUEUE_URL
+              value: "redis://logix-queue:6379/0"
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 5
+          resources:
+            requests: {cpu: "2", memory: 2Gi}
+            limits:   {cpu: "4", memory: 4Gi}
+---
+# HPA theo CPU: tầng preprocess là CPU-bound THẬT (khác GPU tier — xem giải thích trong DESIGN.md)
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: logix-preprocess-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: logix-preprocess
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 70}   # ρ = 0.7
