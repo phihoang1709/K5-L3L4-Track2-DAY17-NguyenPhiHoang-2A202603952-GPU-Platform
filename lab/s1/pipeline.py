@@ -74,7 +74,8 @@ def train_one_epoch(model, opt, loader, device) -> list[float]:
 
 
 def prepare_for_inference(model, device):
-    return model.to(device).eval().to(memory_format=torch.channels_last)
+    model = model.to(device).eval().to(memory_format=torch.channels_last)
+    return torch.compile(model)  # cold start now includes Inductor compilation
 
 
 @torch.no_grad()
