@@ -53,21 +53,31 @@ def policy_queue(obs: Obs, mem: dict) -> int:
     """Scale on the work that is waiting, not on CPU.
 
     IO-bound workers sit at ~15 % CPU even when 100 % busy, so `cpu` never crosses the
-    HPA target and the CPU policy stays flat while the queue grows. Instead:
+    HPA target and the CPU policy stays flat while the queue grows. Instead, decide on
+    the queue itself, from two terms:
 
-      * one ready worker clears `capacity * DECIDE_EVERY` tasks per decision interval,
-        so keeping the queue empty needs about `backlog / per_worker` ready workers —
-        counting `running` (work served this second) keeps in-flight tasks in the tally
-        and gives a little headroom while new workers are still cold;
-      * the controller already compares against `ready + starting`, so returning the
-        TOTAL target counts starting workers once — never zero, never twice;
-      * scale-down waits for the recommendation to stay low for 15 s: shorter than the
-        shortest cold start, long enough that a jitter dip does not make us pay the
-        cold start twice. Only new starts are cancelled eagerly; Ready workers go after
-        the window.
+      * sustain — arrivals per second, estimated from how fast the queue moved plus the
+        work served since the last decision; `⌈rate / capacity⌉` workers stop the queue
+        from growing at all;
+      * drain — workers to clear the CURRENT backlog over a horizon of max(10 s, 2×cold_s).
+        No worker ordered now can be Ready before cold_s, so draining faster than that
+        just over-orders; a horizon of two cold starts is fast enough for the SLO yet
+        cheap enough that a burst shorter than one cold start does not leave a fleet
+        of idle workers behind.
+
+    `running` counts work in flight, the controller compares our answer against
+    `ready + starting` so starting workers are counted exactly once, and scale-down
+    waits 15 s of continuously-low recommendations — shorter than the shortest cold
+    start, long enough not to pay the cold start twice on a jitter dip.
     """
-    per_worker = max(1.0, obs.capacity * DECIDE_EVERY)
-    needed = max(MIN_WORKERS, math.ceil((obs.waiting + obs.running) / per_worker))
+    last_t, last_waiting, _ = mem.setdefault("last", (obs.t, obs.waiting, obs.running))
+    rate = (obs.waiting - last_waiting) / (obs.t - last_t) + obs.running if obs.t > last_t else 0.0
+    mem["last"] = (obs.t, obs.waiting, obs.running)
+
+    sustain = math.ceil(rate / obs.capacity) if rate > 0 else 0
+    horizon = max(10.0, 2.0 * obs.cold_s)
+    drain = math.ceil(obs.waiting / (obs.capacity * horizon))
+    needed = max(MIN_WORKERS, sustain + drain)
 
     if needed < obs.ready + obs.starting:
         hist = mem.setdefault("recs", [])
