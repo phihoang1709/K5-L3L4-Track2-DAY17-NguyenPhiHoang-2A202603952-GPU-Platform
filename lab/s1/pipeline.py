@@ -54,11 +54,13 @@ def infer_loader():
 
 def train_one_epoch(model, opt, loader, device) -> list[float]:
     model.train()
+    model.to(memory_format=torch.channels_last)  # NHWC feeds the fp16 tensor cores
     use_amp = device.type == "cuda"
     scaler = torch.amp.GradScaler(device.type, enabled=use_amp)
     losses = []           # keep losses on the GPU; one sync at the very end
     for step, (x, y) in enumerate(loader):
         x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
+        x = x.to(memory_format=torch.channels_last)
         with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=use_amp):
             loss = F.cross_entropy(model(x), y)
         opt.zero_grad()
@@ -72,11 +74,12 @@ def train_one_epoch(model, opt, loader, device) -> list[float]:
 
 
 def prepare_for_inference(model, device):
-    return model.to(device).eval()
+    return model.to(device).eval().to(memory_format=torch.channels_last)
 
 
 @torch.no_grad()
 def infer_step(model, x):
+    x = x.to(memory_format=torch.channels_last)
     if x.is_cuda:  # T4 tensor cores are fp16; bf16 needs sm_80+
         with torch.autocast("cuda", dtype=torch.float16):
             return model(x)
