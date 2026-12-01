@@ -7,11 +7,17 @@ There are two separate problems in the code below.
 """
 from __future__ import annotations
 
+import hashlib
+
 
 def shard_key(parcel_id: str) -> str:
     # parcel ids look like "HCM-0042-0000137": depot - route - sequence
-    return parcel_id.split("-")[0]
+    # Depot alone is skewed (one depot dominates); the full id spreads parcels evenly
+    # while still giving the same worker the same parcel in every process.
+    return parcel_id
 
 
 def shard_of(key: str, n: int) -> int:
-    return hash(key) % n
+    # builtin hash() is salted per process (PYTHONHASHSEED), so two processes disagree
+    # on the shard of the same key -> parcels processed twice or never. sha256 is stable.
+    return int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], "big") % n
