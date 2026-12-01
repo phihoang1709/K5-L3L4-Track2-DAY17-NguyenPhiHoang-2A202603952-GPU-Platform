@@ -3,7 +3,7 @@
 # matrix uses this count; an explicit --n must match it. Do not edit after measuring.
 # A number and one sentence of why. Wrong predictions cost nothing; missing reasoning does.
 # ❗Điền xong 9 con số + why rồi commit TRƯỚC khi báo agent chạy matrix. KHÔNG sửa sau khi đo.
-n_workers: 0   # đặt 8 (số check local gợi ý cho máy tôi) — đổi trước khi đo
-w1_route_cost:   {threads: 0.0, processes: 0.0, async: 0.0, why: ""}
-w2_checksum:     {threads: 0.0, processes: 0.0, async: 0.0, why: ""}
-w3_remote_call:  {threads: 0.0, processes: 0.0, async: 0.0, why: ""}
+n_workers: 4   # đặt 8 (số check local gợi ý cho máy tôi) — đổi trước khi đo
+w1_route_cost:   {threads: 1.0, processes: 2, async: 1, why: "GIL giới hạn threading đối với Python CPU-bound; multiprocessing tận dụng nhiều CPU core."}
+w2_checksum:     {threads: 1.5, processes: 1.0, async: 1.0, why: "hashlib giải phóng GIL khi xử lý dữ liệu đủ lớn, cho phép threads chạy song song."}
+w3_remote_call:  {threads: 3.0, processes: 2.0, async: 3.0, why: "I/O-bound workload hưởng lợi từ threads và async; multiprocessing có thêm startup overhead."}
