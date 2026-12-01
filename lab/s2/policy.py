@@ -50,15 +50,31 @@ def policy_cpu(obs: Obs, mem: dict) -> int:
 
 
 def policy_queue(obs: Obs, mem: dict) -> int:
-    """TODO (section 2, stage 6): scale on the work that is waiting, not on CPU.
+    """Scale on the work that is waiting, not on CPU.
 
-    Things a good answer thinks about (no formula given on purpose):
-      * how much work one worker clears per decision interval
-      * workers that are still starting will help soon, but not now
-      * a burst that lasts less than one cold start
-      * scaling down too eagerly, then paying the cold start again
+    IO-bound workers sit at ~15 % CPU even when 100 % busy, so `cpu` never crosses the
+    HPA target and the CPU policy stays flat while the queue grows. Instead:
+
+      * one ready worker clears `capacity * DECIDE_EVERY` tasks per decision interval,
+        so keeping the queue empty needs about `backlog / per_worker` ready workers —
+        counting `running` (work served this second) keeps in-flight tasks in the tally
+        and gives a little headroom while new workers are still cold;
+      * the controller already compares against `ready + starting`, so returning the
+        TOTAL target counts starting workers once — never zero, never twice;
+      * scale-down waits for the recommendation to stay low for 15 s: shorter than the
+        shortest cold start, long enough that a jitter dip does not make us pay the
+        cold start twice. Only new starts are cancelled eagerly; Ready workers go after
+        the window.
     """
-    raise NotImplementedError("TODO: section 2, stage 6")
+    per_worker = max(1.0, obs.capacity * DECIDE_EVERY)
+    needed = max(MIN_WORKERS, math.ceil((obs.waiting + obs.running) / per_worker))
+
+    if needed < obs.ready + obs.starting:
+        hist = mem.setdefault("recs", [])
+        hist.append((obs.t, needed))
+        hist[:] = [(t, d) for t, d in hist if obs.t - t <= 15]
+        needed = max(d for _, d in hist)
+    return needed
 
 
 POLICIES = {"cpu": policy_cpu, "queue": policy_queue}
