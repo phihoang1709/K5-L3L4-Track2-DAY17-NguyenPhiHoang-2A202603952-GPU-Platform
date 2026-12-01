@@ -54,17 +54,17 @@ def infer_loader():
 
 def train_one_epoch(model, opt, loader, device) -> list[float]:
     model.train()
-    losses = []
+    losses = []           # keep losses on the GPU; one sync at the very end
     for step, (x, y) in enumerate(loader):
-        x, y = x.to(device), y.to(device)
+        x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
         loss = F.cross_entropy(model(x), y)
         opt.zero_grad()
         loss.backward()
         opt.step()
-        losses.append(loss.item())
+        losses.append(loss.detach())
         if step % 100 == 0:
-            print(f"  step {step:4d}  loss {np.mean(losses[-100:]):.3f}")
-    return losses
+            print(f"  step {step:4d}  loss {torch.stack(losses[-100:]).mean().item():.3f}")
+    return torch.stack(losses).tolist()
 
 
 def prepare_for_inference(model, device):
