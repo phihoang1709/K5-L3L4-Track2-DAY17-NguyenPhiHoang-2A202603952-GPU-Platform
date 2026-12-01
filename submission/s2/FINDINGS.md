@@ -5,19 +5,19 @@
 
 ## 1 · Dự đoán của tôi so với số đo
 
-n_workers tôi chọn: *(điền — và lý do chọn con số này từ `check local` gợi ý)*
+n_workers tôi chọn: **4** *(lý do: máy 8 core nhưng tôi muốn đo vùng concurrency vừa phải; check local chỉ là gợi ý)*
 
 | Ô | Dự đoán | Đo được | Sai vì sao |
 |---|---|---|---|
-| w1/threads    | *(điền)* | *(điền sau matrix)* | ... |
-| w1/processes  | *(điền)* | *(điền sau matrix)* | ... |
-| w1/async      | *(điền)* | *(điền sau matrix)* | ... |
-| w2/threads    | *(điền)* | *(điền sau matrix)* | ... |
-| w2/processes  | *(điền)* | *(điền sau matrix)* | ... |
-| w2/async      | *(điền)* | *(điền sau matrix)* | ... |
-| w3/threads    | *(điền)* | *(điền sau matrix)* | ... |
-| w3/processes  | *(điền)* | *(điền sau matrix)* | ... |
-| w3/async      | *(điền)* | *(điền sau matrix)* | ... |
+| w1/threads    | 1.0 | **0.95×** | ... |
+| w1/processes  | 2   | **2.48×** | ... |
+| w1/async      | 1   | **0.98×** | ... |
+| w2/threads    | 1.5 | **3.91×** | ... |
+| w2/processes  | 1.0 | **2.01×** | ... |
+| w2/async      | 1.0 | **1.01×** | ... |
+| w3/threads    | 3.0 | **3.86×** | ... |
+| w3/processes  | 2.0 | **2.67×** | ... |
+| w3/async      | 3.0 | **4.07×** | ... |
 
 *(Với mỗi ô đoán sai: giải thích tại sao dự đoán lệch — GIL giữ/nhả, spawn+pickle overhead, chi phí context switch...)*
 
