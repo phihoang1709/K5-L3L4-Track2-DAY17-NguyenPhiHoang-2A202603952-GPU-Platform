@@ -1,0 +1,9 @@
+# Section 2 · write this BEFORE `python run.py s2 matrix`. The run records when this file was saved.
+# check local suggests a worker count (máy tôi: 8). Choose n_workers below before you predict.
+# matrix uses this count; an explicit --n must match it. Do not edit after measuring.
+# A number and one sentence of why. Wrong predictions cost nothing; missing reasoning does.
+# ❗Điền xong 9 con số + why rồi commit TRƯỚC khi báo agent chạy matrix. KHÔNG sửa sau khi đo.
+n_workers: 0   # đặt 8 (số check local gợi ý cho máy tôi) — đổi trước khi đo
+w1_route_cost:   {threads: 0.0, processes: 0.0, async: 0.0, why: ""}
+w2_checksum:     {threads: 0.0, processes: 0.0, async: 0.0, why: ""}
+w3_remote_call:  {threads: 0.0, processes: 0.0, async: 0.0, why: ""}

@@ -1,0 +1,36 @@
+# Section 3 · machine-readable half of your design. The checker recomputes every number here.
+# Your DESIGN file (Markdown, PDF, slides, a drawn diagram — your choice) explains WHY.
+# ❗Các ô đánh dấu (bạn điền) phải tự nhất quán: replicas_peak = ceil(peak_rps*load_share/(per_replica_rps*target_util)),
+#    in_flight = peak_rps * load_share * latency_s. evidence đã điền sẵn từ results của chính bạn — đừng sửa.
+app:
+  name: ""            # bạn điền, ví dụ "LogiX-VN parcel image classification at 100x load"
+  one_line: ""        # ai dùng, để làm gì
+load:
+  peak_rps: 0         # λ lúc cao điểm (giả định của bạn — phải giải thích nguồn trong DESIGN.md)
+  peak_to_avg: 0     # mức gồ ghề
+  slo_p95_ms: 0      # chọn theo p95 tag export của bạn (12.54 ms/batch là 1 ảnh/batch? hay nhiều?)
+  assumption_why: ""
+tiers:                # gợi ý tối thiểu 2 tầng: (1) preprocess CPU, (2) inference GPU
+  - name: ""
+    kind: ""          # Deployment | InferenceService | Job | JobSet | serverless | managed
+    bound: ""         # gpu | cpu | io
+    load_share: 1.0
+    per_replica_rps: 0  # tầng GPU: dẫn từ X_gpu=5022 img/s của bạn (có trừ batch/ρ? tự quyết + giải thích)
+    target_util: 0.7
+    replicas_peak: 0
+    replicas_min: 0
+    latency_s: 0        # W: thời gian 1 request ở tầng này
+    in_flight: 0        # L = λ·share·W
+    cold_start_s: 0
+    scale_signal: ""    # cpu | queue_depth | concurrency | schedule | none
+    gpu: {type: none, per_replica: 0, sharing: none}
+evidence:             # ← đã điền từ results của bạn, checker đối chiếu — GIỮ NGUYÊN
+  from_s1: {X_gpu_img_s: 5021.91, T_cold_s: 0.3659}
+  from_s2: {queue_policy_p95_wait_s: 2.0, cpu_policy_p95_wait_s: 146.0}
+cost:
+  gpu_hour_usd: 0        # bạn chọn giá GPU (ví dụ T4 on-demand ~$0.35-0.5/h — ghi nguồn)
+  gpu_hours_per_day_min: 0
+  gpu_hours_per_day_peak: 0
+  usd_per_1k_requests: 0
+failure_modes:        # ≥ 3, riêng của app này, mỗi cái có detect (metric) + respond
+  - {what: "", detect: "", respond: ""}
