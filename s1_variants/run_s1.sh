@@ -23,23 +23,25 @@ else
 fi
 
 BATCH=256
-for TAG in workers syncfix batch256; do
+for TAG in workers syncfix; do
   echo "== round: $TAG =="
-  bash s1_variants/apply.sh "$TAG" "$BATCH"
+  bash s1_variants/apply.sh "$TAG"
   python run.py s1 bench --tag "$TAG"
   [ "$TAG" = workers ] && python run.py s1 profile --tag workers
-  if [ "$TAG" = batch256 ]; then
-    if ! python s1_variants/guard.py batch256; then
-      echo "== batch256 broke the loss guard -> falling back to BATCH_SIZE=128 =="
-      BATCH=128
-      bash s1_variants/apply.sh batch128 128
-      python run.py s1 bench --tag batch128
-      python s1_variants/guard.py batch128 || true
-    fi
-  else
-    python s1_variants/guard.py "$TAG" || true
-  fi
+  python s1_variants/guard.py "$TAG" || true
 done
+
+TAG=batch256
+echo "== round: $TAG =="
+bash s1_variants/apply.sh "$TAG" "$BATCH"
+python run.py s1 bench --tag "$TAG"
+if ! python s1_variants/guard.py batch256; then
+  echo "== batch256 broke the loss guard -> falling back to BATCH_SIZE=128 =="
+  BATCH=128
+  bash s1_variants/apply.sh batch128 128
+  python run.py s1 bench --tag batch128
+  python s1_variants/guard.py batch128 || true
+fi
 
 for TAG in amp chlast compile; do
   echo "== round: $TAG =="
